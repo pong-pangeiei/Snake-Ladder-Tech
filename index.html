@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>บันไดงู: การคาดการณ์แนวโน้มเทคโนโลยี (ม.2)</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600&family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS for UI Layout -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SweetAlert2 CSS & JS -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%);
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+        
+        #game-container {
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+
+        canvas {
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.05);
+        }
+
+        .modal {
+            transition: opacity 0.3s ease-in-out;
+            background-color: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(4px);
+        }
+
+        .dice-box {
+            width: 60px;
+            height: 60px;
+            background: white;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            font-weight: bold;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            border: 2px solid #e2e8f0;
+            color: #333;
+        }
+
+        .dice-rolling {
+            animation: shake 0.5s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+
+        .player-badge {
+            transition: all 0.3s;
+        }
+        .player-badge.active {
+            transform: scale(1.1);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+            border: 2px solid #3b82f6;
+        }
+        
+        .question-card {
+            background: linear-gradient(to right bottom, #ffffff, #f8fafc);
+        }
+        
+        .char-select-btn {
+            transition: all 0.2s;
+            border: 2px solid transparent;
+        }
+        .char-select-btn:hover {
+            transform: scale(1.1);
+            background-color: #f3f4f6;
+        }
+        .char-select-btn.selected {
+            background-color: #e0e7ff;
+            border-color: #6366f1;
+            transform: scale(1.1);
+        }
+
+        .hidden-assets { display: none; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center justify-center py-4" onclick="initAudio()">
+
+    <!-- (ลบส่วนควบคุมเสียงแบบ Fixed เดิมออกไปแล้ว) -->
+
+    <!-- START SCREEN (Mode Selection) -->
+    <div id="start-screen" class="fixed inset-0 z-50 flex items-center justify-center bg-white">
+        <div class="text-center p-8 max-w-lg w-full">
+            <h1 class="text-4xl font-bold text-indigo-600 mb-2">บันไดงู: ฝ่ามิติเทคโนโลยี</h1>
+            <p class="text-gray-500 mb-8 font-sarabun text-lg">วิชาการออกแบบและเทคโนโลยี ม.2 (การคาดการณ์แนวโน้มเทคโนโลยี)</p>
+            
+            <div class="space-y-4">
+                <button onclick="goToSetup('pyp')" class="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition hover:-translate-y-1">
+                    👥 เล่น 2 คน (Player vs Player)
+                </button>
+                <button onclick="goToSetup('ai')" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-4 px-6 rounded-xl shadow-lg transform transition hover:-translate-y-1">
+                    🤖 เล่นกับ AI (Player vs Robot)
+                </button>
+            </div>
+            
+            <div class="mt-8 text-sm text-gray-400 bg-gray-50 p-4 rounded-lg text-left">
+                <p class="font-bold mb-1">กติกา:</p>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li>ตอบคำถามให้ถูกเพื่อรับสิทธิ์ทอยลูกเต๋า</li>
+                    <li>ตกบันได = ปีนขึ้นไป 🪜, ตกงู = ไหลลงมา 🐍</li>
+                    <li>ใครถึงช่อง 100 ก่อนชนะ! 🏆</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+
+    <!-- SETUP SCREEN (Name & Icon) -->
+    <div id="setup-screen" class="fixed inset-0 z-50 hidden flex items-center justify-center bg-white/95 backdrop-blur overflow-y-auto">
+        <div class="bg-white p-6 md:p-8 rounded-2xl shadow-2xl max-w-3xl w-full border border-gray-100 m-4">
+            <h2 class="text-3xl font-bold text-indigo-600 mb-6 text-center">ตั้งค่าผู้เล่น</h2>
+            
+            <div class="grid md:grid-cols-2 gap-8 mb-8">
+                <!-- Player 1 Setup -->
+                <div class="bg-red-50 p-4 rounded-xl">
+                    <h3 class="font-bold text-red-700 border-b border-red-200 pb-2 mb-3 flex items-center gap-2">
+                        <span class="text-xl">1️⃣</span> ผู้เล่น 1 (Player 1)
+                    </h3>
+                    <div class="mb-4">
+                        <label class="block text-xs font-bold text-red-400 mb-1 uppercase">ชื่อผู้เล่น</label>
+                        <input type="text" id="p1-name-input" value="ผู้เล่น 1" class="w-full border-2 border-red-100 bg-white rounded-lg p-2 text-gray-700 focus:border-red-400 outline-none transition" maxlength="12">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-red-400 mb-2 uppercase">เลือกตัวละคร</label>
+                        <div class="grid grid-cols-5 gap-2" id="p1-icon-grid"></div>
+                    </div>
+                </div>
+
+                <!-- Player 2 Setup -->
+                <div id="p2-setup-area" class="bg-blue-50 p-4 rounded-xl">
+                    <h3 class="font-bold text-blue-700 border-b border-blue-200 pb-2 mb-3 flex items-center gap-2">
+                        <span class="text-xl">2️⃣</span> ผู้เล่น 2 (Player 2)
+                    </h3>
+                    <div class="mb-4">
+                        <label class="block text-xs font-bold text-blue-400 mb-1 uppercase">ชื่อผู้เล่น</label>
+                        <input type="text" id="p2-name-input" value="ผู้เล่น 2" class="w-full border-2 border-blue-100 bg-white rounded-lg p-2 text-gray-700 focus:border-blue-400 outline-none transition" maxlength="12">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-blue-400 mb-2 uppercase">เลือกตัวละคร</label>
+                        <div class="grid grid-cols-5 gap-2" id="p2-icon-grid"></div>
+                    </div>
+                </div>
+                
+                <!-- AI Placeholder (Shown when AI mode is selected) -->
+                <div id="ai-info-area" class="hidden bg-emerald-50 p-4 rounded-xl flex flex-col items-center justify-center text-center">
+                    <div class="text-6xl mb-2">🤖</div>
+                    <h3 class="font-bold text-emerald-700 text-xl">คู่แข่ง: น้องบอท AI</h3>
+                    <p class="text-emerald-600 text-sm">พร้อมท้าดวลความรู้เทคโนโลยี!</p>
+                </div>
+            </div>
+
+            <div class="flex justify-center gap-4 border-t pt-6">
+                <button onclick="backToStart()" class="px-6 py-2 rounded-lg text-gray-500 hover:bg-gray-100 font-medium">
+                    ← ย้อนกลับ
+                </button>
+                <button onclick="finishSetup()" class="px-10 py-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-bold shadow-lg transform transition hover:scale-105 flex items-center gap-2">
+                    เริ่มเกมเลย! 🚀
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- GAME UI -->
+    <div id="game-ui" class="hidden flex flex-col gap-6 items-center w-full max-w-6xl px-4 pb-8">
+        
+        <!-- Game Header -->
+        <header class="w-full bg-white/90 backdrop-blur-sm p-4 rounded-xl shadow-lg border-b-4 border-indigo-500 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 text-white p-2 rounded-lg">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl font-bold text-gray-800 leading-tight">บันไดงู: ฝ่ามิติเทคโนโลยี</h1>
+                    <p class="text-xs text-gray-500 font-sarabun">วิชาการออกแบบและเทคโนโลยี ม.2</p>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <div class="px-4 py-1 bg-red-100 text-red-700 rounded-full text-sm font-bold border border-red-200 flex items-center gap-2">
+                    <span class="text-lg" id="header-p1-icon">🦊</span> <span id="header-p1-name">ผู้เล่น 1</span>
+                </div>
+                <div class="px-4 py-1 bg-blue-100 text-blue-700 rounded-full text-sm font-bold border border-blue-200 flex items-center gap-2">
+                    <span class="text-lg" id="header-p2-icon">🦁</span> <span id="header-p2-name">ผู้เล่น 2</span>
+                </div>
+            </div>
+        </header>
+
+        <div class="flex flex-col lg:flex-row gap-6 items-start w-full">
+            <!-- Game Board Canvas -->
+            <div id="game-container" class="relative bg-white p-2 rounded-xl shadow-xl flex-none mx-auto lg:mx-0">
+                <canvas id="board" width="600" height="600" class="max-w-full h-auto"></canvas>
+            </div>
+
+            <!-- Controls & Status -->
+            <div class="flex-1 w-full flex flex-col gap-4">
+                
+                <!-- Status Panel -->
+                <div class="bg-white p-6 rounded-xl shadow-md border border-gray-100 h-full">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-bold text-gray-800">สถานะเกม</h2>
+                        <div id="turn-indicator" class="text-sm font-bold px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">
+                            ตานี้: ผู้เล่น 1
+                        </div>
+                    </div>
+
+                    <div class="flex justify-around items-center gap-4 mb-8">
+                        <!-- Player 1 -->
+                        <div id="p1-badge" class="player-badge active flex flex-col items-center p-3 rounded-lg bg-red-50 w-1/2">
+                            <div class="w-16 h-16 rounded-full bg-red-100 border-4 border-red-500 shadow-sm mb-2 flex items-center justify-center text-4xl relative">
+                                <span id="p1-icon-display">🦊</span>
+                                <div class="absolute -top-2 -right-2 w-6 h-6 bg-red-600 rounded-full text-white text-xs flex items-center justify-center font-bold border border-white">1</div>
+                            </div>
+                            <span id="p1-name-display" class="font-bold text-gray-700 text-center truncate w-full px-2">ผู้เล่น 1</span>
+                            <span id="p1-pos" class="text-sm text-gray-500">ช่อง: 1</span>
+                        </div>
+
+                        <!-- Player 2 / AI -->
+                        <div id="p2-badge" class="player-badge flex flex-col items-center p-3 rounded-lg bg-blue-50 w-1/2">
+                            <div class="w-16 h-16 rounded-full bg-blue-100 border-4 border-blue-500 shadow-sm mb-2 flex items-center justify-center text-4xl relative">
+                                <span id="p2-icon-display">🦁</span>
+                                <div class="absolute -top-2 -right-2 w-6 h-6 bg-blue-600 rounded-full text-white text-xs flex items-center justify-center font-bold border border-white">2</div>
+                            </div>
+                            <span id="p2-name-display" class="font-bold text-gray-700 text-center truncate w-full px-2">ผู้เล่น 2</span>
+                            <span id="p2-pos" class="text-sm text-gray-500">ช่อง: 1</span>
+                        </div>
+                    </div>
+
+                    <!-- Action Area -->
+                    <div class="flex flex-col items-center justify-center p-6 bg-gray-50 rounded-xl border border-gray-200 min-h-[160px]">
+                        <div id="dice-display" class="dice-box mb-4 hidden">?</div>
+                        
+                        <button id="action-btn" onclick="startTurn()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-8 rounded-full shadow-lg transition-all transform hover:scale-105">
+                            เริ่มเทิร์น (ตอบคำถาม)
+                        </button>
+                        
+                        <p id="game-message" class="text-center text-gray-600 mt-2 font-medium">กดปุ่มเพื่อเริ่มเล่น</p>
+                    </div>
+                </div>
+                
+                <!-- Footer Controls: Sound & Exit -->
+                <div class="flex flex-wrap justify-between items-center gap-2 mt-auto">
+                    <!-- Sound Control (Moved here) -->
+                    <div class="bg-white p-2 px-3 rounded-full shadow-sm border border-gray-200 flex items-center gap-3">
+                        <button id="sound-btn" onclick="toggleSound(); event.stopPropagation();" class="flex items-center gap-2 hover:text-indigo-600 transition cursor-pointer text-gray-600">
+                            <span id="sound-icon">🔊</span>
+                        </button>
+                        <div class="flex items-center gap-2 border-l pl-3 border-gray-300">
+                            <span class="text-xs font-bold text-gray-400">♫</span>
+                            <input type="range" id="bgm-slider" min="0" max="0.3" step="0.01" value="0.1" class="w-16 md:w-20 h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600" oninput="updateBGMVolume(this.value); event.stopPropagation();">
+                        </div>
+                    </div>
+
+                    <button onclick="location.reload()" class="text-sm text-gray-500 hover:text-red-600 bg-white px-4 py-2 rounded-full shadow-sm border border-gray-200 font-medium transition flex items-center gap-2">
+                        <span>🚪</span> ออกจากเกม
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Question Modal -->
+    <div id="question-modal" class="modal fixed inset-0 z-40 hidden flex items-center justify-center p-4 opacity-0 pointer-events-none">
+        <div class="question-card bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 transform transition-all scale-95" id="question-content">
+            <div class="flex items-center justify-center w-12 h-12 rounded-full bg-amber-100 text-amber-500 mb-4 mx-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+            </div>
+            <h3 class="text-xl font-bold text-center text-gray-800 mb-2">คำถามวัดความรู้</h3>
+            <p class="text-center text-sm text-gray-500 mb-6">ตอบถูกเพื่อทอยลูกเต๋า ตอบผิดเสียเทิร์น!</p>
+            
+            <div class="bg-gray-100 p-4 rounded-lg mb-6 border-l-4 border-indigo-500">
+                <p id="q-text" class="text-lg font-medium text-gray-800 text-center">Loading...</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4">
+                <button onclick="answerQuestion(true)" class="bg-green-500 hover:bg-green-600 text-white py-3 rounded-lg font-bold shadow transition">
+                    จริง (TRUE)
+                </button>
+                <button onclick="answerQuestion(false)" class="bg-red-500 hover:bg-red-600 text-white py-3 rounded-lg font-bold shadow transition">
+                    เท็จ (FALSE)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Win Modal -->
+    <div id="win-modal" class="modal fixed inset-0 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-8 text-center">
+            <div class="text-6xl mb-4">🏆</div>
+            <h2 class="text-3xl font-bold text-gray-800 mb-2">จบเกม!</h2>
+            <p id="winner-text" class="text-xl text-indigo-600 font-bold mb-6"></p>
+            <button onclick="location.reload()" class="bg-indigo-600 text-white py-2 px-6 rounded-full font-bold shadow hover:bg-indigo-700">เล่นใหม่อีกครั้ง</button>
+        </div>
+    </div>
+
+<script>
+    /**
+     * SOUND SYSTEM
+     */
+    let audioEnabled = true; 
+    let audioCtx = null;
+    let bgmInterval = null;
+    let noteIndex = 0;
+    let bgmVolume = 0.1;
+
+    // Exciting/Action Melody (C Minor Pentatonic)
+    const melody = [
+        130.81, 130.81, 155.56, 174.61, // C3 C3 Eb3 F3
+        196.00, 196.00, 233.08, 196.00, // G3 G3 Bb3 G3
+        130.81, 130.81, 155.56, 174.61, // C3 C3 Eb3 F3
+        196.00, 261.63, 233.08, 196.00  // G3 C4 Bb3 G3
+    ];
+
+    function initAudio() {
+        if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            audioCtx = new AudioContext();
+        }
+        if (audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+    }
+
+    function toggleSound() {
+        audioEnabled = !audioEnabled;
+        const btnIcon = document.getElementById('sound-icon');
+        btnIcon.innerText = audioEnabled ? '🔊' : '🔇';
+        if (audioEnabled) {
+            initAudio(); 
+            startBGM();
+        } else {
+            stopBGM();
+        }
+    }
+
+    function updateBGMVolume(val) {
+        bgmVolume = parseFloat(val);
+    }
+
+    function startBGM() {
+        if (bgmInterval || !audioEnabled) return;
+        noteIndex = 0;
+        bgmInterval = setInterval(() => {
+            if (!audioEnabled) return;
+            if (!audioCtx) initAudio(); 
+            if (audioCtx && audioCtx.state === 'running') {
+                 const freq = melody[noteIndex % melody.length];
+                 playTone(freq, 'triangle', 0.1, bgmVolume); 
+                 noteIndex++;
+            }
+        }, 180);
+    }
+
+    function stopBGM() {
+        if (bgmInterval) {
+            clearInterval(bgmInterval);
+            bgmInterval = null;
+        }
+    }
+
+    function playTone(freq, type, duration, vol = 0.2) {
+        if (!audioEnabled) return;
+        if (!audioCtx) initAudio();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        
+        const now = audioCtx.currentTime;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.02);
+        gain.gain.linearRampToValueAtTime(0, now + duration);
+        
+        osc.start(now);
+        osc.stop(now + duration);
+    }
+
+    function playSFX(name) {
+        if (!audioEnabled) return;
+        switch(name) {
+            case 'step': playTone(800, 'square', 0.05, 0.1); break;
+            case 'correct': 
+                playTone(660, 'sine', 0.1, 0.2);
+                setTimeout(() => playTone(1320, 'sine', 0.4, 0.2), 100);
+                break;
+            case 'wrong': 
+                playTone(150, 'sawtooth', 0.3, 0.3);
+                setTimeout(() => playTone(100, 'sawtooth', 0.4, 0.3), 200);
+                break;
+            case 'ladder': 
+                playTone(440, 'sine', 0.1, 0.2);
+                setTimeout(() => playTone(554, 'sine', 0.1, 0.2), 80);
+                setTimeout(() => playTone(659, 'sine', 0.1, 0.2), 160);
+                setTimeout(() => playTone(880, 'sine', 0.4, 0.2), 240);
+                break;
+            case 'snake': 
+                playTone(300, 'sawtooth', 0.1, 0.2);
+                setTimeout(() => playTone(250, 'sawtooth', 0.1, 0.2), 100);
+                setTimeout(() => playTone(200, 'sawtooth', 0.1, 0.2), 200);
+                setTimeout(() => playTone(100, 'sawtooth', 0.6, 0.3), 300);
+                break;
+            case 'win': 
+                stopBGM(); 
+                playTone(523.25, 'square', 0.2, 0.3);
+                setTimeout(() => playTone(659.25, 'square', 0.2, 0.3), 150);
+                setTimeout(() => playTone(783.99, 'square', 0.2, 0.3), 300);
+                setTimeout(() => playTone(1046.50, 'square', 0.4, 0.3), 450);
+                setTimeout(() => playTone(783.99, 'square', 0.2, 0.3), 600);
+                setTimeout(() => playTone(1046.50, 'square', 1.0, 0.3), 750);
+                break;
+        }
+    }
+
+    /**
+     * CONFIGURATION & DATA
+     */
+    const canvas = document.getElementById('board');
+    const ctx = canvas.getContext('2d');
+    const BOARD_SIZE = 10;
+    const CELL_SIZE = canvas.width / BOARD_SIZE;
+    
+    // Available Icons for Selection
+    const iconPool = ['🦊', '🦁', '🐯', '🐻', '🐼', '🐨', '🐮', '🐷', '🐸', '🐵'];
+    
+    // Questions
+    const questionsPool = [
+        { q: "การคาดการณ์เทคโนโลยีช่วยให้เราเตรียมความพร้อมรับมือกับการเปลี่ยนแปลงในอนาคตได้", a: true },
+        { q: "ปัจจัยด้านเศรษฐกิจไม่มีผลต่อการเปลี่ยนแปลงของเทคโนโลยีเลย", a: false },
+        { q: "สังคมผู้สูงอายุ (Aging Society) เป็นปัจจัยหนึ่งที่กระตุ้นให้เกิดเทคโนโลยีทางการแพทย์ใหม่ๆ", a: true },
+        { q: "ปัญหาสิ่งแวดล้อมทำให้เกิดการพัฒนาเทคโนโลยีรถยนต์ไฟฟ้า (EV)", a: true },
+        { q: "เทคโนโลยี 5G มีความเร็วในการรับส่งข้อมูลน้อยกว่า 4G", a: false },
+        { q: "การนำ AI มาใช้ในอุตสาหกรรม อาจทำให้รูปแบบการจ้างงานเปลี่ยนไป", a: true },
+        { q: "Cloud Computing คือการเก็บข้อมูลไว้ในฮาร์ดดิสก์ของคอมพิวเตอร์ส่วนตัวเท่านั้น", a: false },
+        { q: "IoT (Internet of Things) คือการทำให้อุปกรณ์ต่างๆ เชื่อมต่ออินเทอร์เน็ตและสื่อสารกันได้", a: true },
+        { q: "การลดลงของทรัพยากรธรรมชาติ เป็นตัวเร่งให้เกิดเทคโนโลยีพลังงานทดแทน", a: true },
+        { q: "Big Data ไม่มีความสำคัญต่อการวางแผนธุรกิจในปัจจุบัน", a: false },
+        { q: "เทคโนโลยีชีวภาพ (Biotechnology) เกี่ยวข้องกับการดัดแปลงพันธุกรรมพืช", a: true },
+        { q: "การเปลี่ยนแปลงทางวัฒนธรรม ไม่ถือเป็นปัจจัยทางสังคมที่กระทบต่อเทคโนโลยี", a: false },
+        { q: "Robotics หรือหุ่นยนต์ ถูกนำมาใช้แทนมนุษย์ในงานที่เสี่ยงอันตราย", a: true },
+        { q: "Smartphone เป็นเทคโนโลยีที่ไม่เคยมีการเปลี่ยนแปลงตลอด 10 ปีที่ผ่านมา", a: false },
+        { q: "Blockchain เป็นเทคโนโลยีที่มีความปลอดภัยสูงและตรวจสอบได้", a: true }
+    ];
+
+    // Game State
+    let gameState = {
+        mode: 'pyp',
+        turn: 0,
+        players: [
+            { id: 1, pos: 1, color: '#ef4444', borderColor: '#7f1d1d', name: "ผู้เล่น 1", icon: "🦊" },
+            { id: 2, pos: 1, color: '#3b82f6', borderColor: '#1e3a8a', name: "ผู้เล่น 2", icon: "🦁" }
+        ],
+        isRolling: false,
+        currentQuestion: null,
+        gameOver: false
+    };
+
+    // SETUP VARIABLES
+    let tempSetup = {
+        mode: 'pyp',
+        p1Icon: '🦊',
+        p2Icon: '🦁'
+    };
+
+    // Board Elements
+    const snakes = [
+        { start: 16, end: 6, color: '#064e3b' },
+        { start: 49, end: 11, color: '#14532d' },
+        { start: 62, end: 19, color: '#7f1d1d' },
+        { start: 87, end: 24, color: '#991b1b' },
+        { start: 56, end: 53, color: '#064e3b' }, 
+        { start: 93, end: 73, color: '#065f46' },
+        { start: 95, end: 75, color: '#1e3a8a' },
+        { start: 98, end: 78, color: '#7f1d1d' }
+    ];
+
+    const ladders = [
+        { start: 1, end: 38 },
+        { start: 4, end: 14 },
+        { start: 9, end: 31 },
+        { start: 21, end: 42 },
+        { start: 28, end: 84 },
+        { start: 36, end: 44 },
+        { start: 51, end: 67 },
+        { start: 71, end: 91 },
+        { start: 80, end: 100 }
+    ];
+
+    /**
+     * SETUP FUNCTIONS
+     */
+    function goToSetup(mode) {
+        tempSetup.mode = mode;
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('setup-screen').classList.remove('hidden');
+        
+        // Reset Inputs
+        document.getElementById('p1-name-input').value = "ผู้เล่น 1";
+        document.getElementById('p2-name-input').value = "ผู้เล่น 2";
+        tempSetup.p1Icon = '🦊';
+        tempSetup.p2Icon = '🦁';
+
+        // Render Icons
+        renderIcons('p1', tempSetup.p1Icon);
+        
+        if (mode === 'ai') {
+            document.getElementById('p2-setup-area').classList.add('hidden');
+            document.getElementById('ai-info-area').classList.remove('hidden');
+        } else {
+            document.getElementById('p2-setup-area').classList.remove('hidden');
+            document.getElementById('ai-info-area').classList.add('hidden');
+            renderIcons('p2', tempSetup.p2Icon);
+        }
+    }
+
+    function renderIcons(playerPrefix, currentSelected) {
+        const grid = document.getElementById(`${playerPrefix}-icon-grid`);
+        grid.innerHTML = '';
+        iconPool.forEach(icon => {
+            const btn = document.createElement('button');
+            btn.className = `char-select-btn text-2xl p-2 rounded-lg bg-gray-50 hover:bg-white border shadow-sm ${icon === currentSelected ? 'selected' : ''}`;
+            btn.innerText = icon;
+            btn.onclick = () => selectIcon(playerPrefix, icon);
+            grid.appendChild(btn);
+        });
+    }
+
+    function selectIcon(playerPrefix, icon) {
+        if (playerPrefix === 'p1') tempSetup.p1Icon = icon;
+        else tempSetup.p2Icon = icon;
+        renderIcons(playerPrefix, icon);
+    }
+
+    function backToStart() {
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('start-screen').classList.remove('hidden');
+    }
+
+    function finishSetup() {
+        const p1Name = document.getElementById('p1-name-input').value || "ผู้เล่น 1";
+        
+        // Config Player 1
+        gameState.players[0].name = p1Name;
+        gameState.players[0].icon = tempSetup.p1Icon;
+
+        // Config Player 2
+        if (tempSetup.mode === 'ai') {
+            gameState.players[1].name = "AI Robot";
+            gameState.players[1].icon = "🤖";
+        } else {
+            const p2Name = document.getElementById('p2-name-input').value || "ผู้เล่น 2";
+            gameState.players[1].name = p2Name;
+            gameState.players[1].icon = tempSetup.p2Icon;
+        }
+
+        startGame(tempSetup.mode);
+    }
+
+    /**
+     * GAME INITIALIZATION
+     */
+    function startGame(mode) {
+        initAudio(); 
+        startBGM();  
+        
+        gameState.mode = mode;
+        document.getElementById('setup-screen').classList.add('hidden');
+        document.getElementById('game-ui').classList.remove('hidden');
+        document.getElementById('game-ui').classList.add('flex');
+        
+        // Update Header & UI with Configured Names
+        document.getElementById('header-p1-name').innerText = gameState.players[0].name;
+        document.getElementById('header-p1-icon').innerText = gameState.players[0].icon;
+        document.getElementById('header-p2-name').innerText = gameState.players[1].name;
+        document.getElementById('header-p2-icon').innerText = gameState.players[1].icon;
+        
+        document.getElementById('p1-name-display').innerText = gameState.players[0].name;
+        document.getElementById('p1-icon-display').innerText = gameState.players[0].icon;
+        document.getElementById('p2-name-display').innerText = gameState.players[1].name;
+        document.getElementById('p2-icon-display').innerText = gameState.players[1].icon;
+
+        drawBoard();
+        updateUI(); // Initial UI Update
+    }
+
+    /**
+     * DRAWING LOGIC (CANVAS)
+     */
+    function getCoords(pos) {
+        let p = pos - 1;
+        let y = Math.floor(p / BOARD_SIZE);
+        let x = p % BOARD_SIZE;
+        if (y % 2 !== 0) x = BOARD_SIZE - 1 - x;
+        let canvasY = (BOARD_SIZE - 1 - y) * CELL_SIZE;
+        let canvasX = x * CELL_SIZE;
+        return { x: canvasX, y: canvasY };
+    }
+
+    function drawBoard() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // 1. Grid
+        for (let i = 1; i <= 100; i++) {
+            const { x, y } = getCoords(i);
+            let row = Math.floor((i-1)/10);
+            let col = (i-1)%10;
+            let isEven = (row + col) % 2 === 0;
+            ctx.fillStyle = isEven ? '#e0f2fe' : '#ffffff';
+            ctx.fillRect(x, y, CELL_SIZE, CELL_SIZE);
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x, y, CELL_SIZE, CELL_SIZE);
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText(i, x + 5, y + 15);
+        }
+
+        // 2. Snakes
+        snakes.forEach(snake => drawRealisticSnake(snake.start, snake.end, snake.color));
+        // 3. Ladders
+        ladders.forEach(ladder => drawLadder(ladder.start, ladder.end));
+
+        // 4. Players
+        gameState.players.forEach(p => {
+            const { x, y } = getCoords(p.pos);
+            const offset = CELL_SIZE / 2;
+            let displayX = x + offset;
+            let displayY = y + offset;
+            
+            if (gameState.players[0].pos === gameState.players[1].pos) {
+                 if (p.id === 1) { displayX -= 8; displayY -= 8; }
+                 else { displayX += 8; displayY += 8; }
+            }
+
+            // Circle Background
+            ctx.beginPath();
+            ctx.arc(displayX, displayY, 20, 0, 2 * Math.PI);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.strokeStyle = p.color;
+            ctx.stroke();
+            
+            // Icon
+            ctx.font = '24px Arial';
+            ctx.fillStyle = 'black'; // Reset fill for text
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(p.icon, displayX, displayY + 2);
+            ctx.textAlign = 'start';
+            ctx.textBaseline = 'alphabetic';
+        });
+    }
+
+    function drawRealisticSnake(start, end, color) {
+        const startPos = getCoords(start);
+        const endPos = getCoords(end);
+        const centerStart = { x: startPos.x + CELL_SIZE/2, y: startPos.y + CELL_SIZE/2 };
+        const centerEnd = { x: endPos.x + CELL_SIZE/2, y: endPos.y + CELL_SIZE/2 };
+
+        // Tongue
+        ctx.beginPath();
+        ctx.moveTo(centerStart.x, centerStart.y);
+        ctx.lineTo(centerStart.x, centerStart.y + 15);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'red';
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(centerStart.x, centerStart.y + 15);
+        ctx.lineTo(centerStart.x - 4, centerStart.y + 20);
+        ctx.moveTo(centerStart.x, centerStart.y + 15);
+        ctx.lineTo(centerStart.x + 4, centerStart.y + 20);
+        ctx.stroke();
+
+        // Body
+        ctx.beginPath();
+        ctx.moveTo(centerStart.x, centerStart.y);
+        const cp1x = centerStart.x + (centerEnd.x - centerStart.x) * 0.3 + 40;
+        const cp1y = centerStart.y + (centerEnd.y - centerStart.y) * 0.3;
+        const cp2x = centerStart.x + (centerEnd.x - centerStart.x) * 0.7 - 40;
+        const cp2y = centerStart.y + (centerEnd.y - centerStart.y) * 0.7;
+        ctx.bezierCurveTo(cp1x, cp1y, cp2x, cp2y, centerEnd.x, centerEnd.y);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 14;
+        ctx.strokeStyle = color;
+        ctx.stroke();
+        
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+        ctx.setLineDash([5, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Head
+        ctx.beginPath();
+        ctx.ellipse(centerStart.x, centerStart.y, 10, 12, 0, 0, 2 * Math.PI);
+        ctx.fillStyle = color;
+        ctx.fill();
+        
+        // Eyes
+        ctx.fillStyle = 'white';
+        ctx.beginPath();
+        ctx.ellipse(centerStart.x - 4, centerStart.y - 4, 3, 4, Math.PI/4, 0, 2 * Math.PI);
+        ctx.ellipse(centerStart.x + 4, centerStart.y - 4, 3, 4, -Math.PI/4, 0, 2 * Math.PI);
+        ctx.fill();
+        ctx.fillStyle = 'black';
+        ctx.beginPath();
+        ctx.rect(centerStart.x - 4.5, centerStart.y - 6, 1, 4);
+        ctx.rect(centerStart.x + 3.5, centerStart.y - 6, 1, 4);
+        ctx.fill();
+    }
+
+    function drawLadder(start, end) {
+        const startPos = getCoords(start);
+        const endPos = getCoords(end);
+        const sX = startPos.x + CELL_SIZE/2;
+        const sY = startPos.y + CELL_SIZE/2;
+        const eX = endPos.x + CELL_SIZE/2;
+        const eY = endPos.y + CELL_SIZE/2;
+
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = '#8d6e63';
+        ctx.beginPath();
+        ctx.moveTo(sX - 8, sY); ctx.lineTo(eX - 8, eY); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(sX + 8, sY); ctx.lineTo(eX + 8, eY); ctx.stroke();
+
+        const dist = Math.sqrt(Math.pow(eX-sX, 2) + Math.pow(eY-sY, 2));
+        const steps = Math.floor(dist / 20);
+        for(let i=1; i<steps; i++) {
+            const ratio = i/steps;
+            const rX = sX + (eX - sX) * ratio;
+            const rY = sY + (eY - sY) * ratio;
+            ctx.beginPath();
+            ctx.moveTo(rX - 8, rY); ctx.lineTo(rX + 8, rY); ctx.stroke();
+        }
+    }
+
+    /**
+     * GAME LOGIC
+     */
+    function updateUI() {
+        const badges = [document.getElementById('p1-badge'), document.getElementById('p2-badge')];
+        badges.forEach((b, i) => {
+            if (i === gameState.turn) {
+                b.classList.add('active', 'bg-opacity-100');
+                b.classList.remove('bg-opacity-50');
+            } else {
+                b.classList.remove('active', 'bg-opacity-100');
+                b.classList.add('bg-opacity-50');
+            }
+        });
+
+        const currentPlayer = gameState.players[gameState.turn];
+        document.getElementById('turn-indicator').innerText = `ตานี้: ${currentPlayer.name}`;
+        document.getElementById('turn-indicator').className = gameState.turn === 0 
+            ? "text-sm font-bold px-3 py-1 rounded-full bg-red-100 text-red-700" 
+            : "text-sm font-bold px-3 py-1 rounded-full bg-blue-100 text-blue-700";
+
+        const btn = document.getElementById('action-btn');
+        const msg = document.getElementById('game-message');
+        
+        if (gameState.mode === 'ai' && gameState.turn === 1) {
+            btn.disabled = true;
+            btn.classList.add('opacity-50', 'cursor-not-allowed');
+            msg.innerText = `${currentPlayer.name} กำลังคิด...`;
+        } else {
+            btn.disabled = false;
+            btn.classList.remove('opacity-50', 'cursor-not-allowed');
+            msg.innerText = "กดปุ่มเพื่อเริ่มเทิร์น";
+            btn.onclick = startTurn;
+            btn.innerText = "เริ่มเทิร์น (ตอบคำถาม)";
+        }
+
+        document.getElementById('p1-pos').innerText = `ช่อง: ${gameState.players[0].pos}`;
+        document.getElementById('p2-pos').innerText = `ช่อง: ${gameState.players[1].pos}`;
+        drawBoard();
+    }
+
+    function startTurn() {
+        if (gameState.gameOver) return;
+        initAudio();
+        
+        const qIndex = Math.floor(Math.random() * questionsPool.length);
+        gameState.currentQuestion = questionsPool[qIndex];
+        
+        const modal = document.getElementById('question-modal');
+        const content = document.getElementById('question-content');
+        document.getElementById('q-text').innerText = gameState.currentQuestion.q;
+        
+        modal.classList.remove('hidden', 'pointer-events-none');
+        setTimeout(() => {
+            modal.classList.remove('opacity-0');
+            content.classList.remove('scale-95');
+        }, 10);
+    }
+
+    function answerQuestion(answer) {
+        const isCorrect = (answer === gameState.currentQuestion.a);
+        const modal = document.getElementById('question-modal');
+        const content = document.getElementById('question-content');
+        
+        modal.classList.add('opacity-0');
+        content.classList.add('scale-95');
+        setTimeout(() => {
+            modal.classList.add('hidden', 'pointer-events-none');
+        }, 300);
+
+        const isAiTurn = gameState.mode === 'ai' && gameState.turn === 1;
+        const currentPlayer = gameState.players[gameState.turn];
+
+        if (isCorrect) {
+            playSFX('correct');
+            Swal.fire({
+                title: 'ถูกต้อง! 🎉',
+                text: isAiTurn ? `${currentPlayer.name} ตอบถูก! กำลังทอย...` : 'เก่งมาก! คุณได้รับสิทธิ์ทอยลูกเต๋า',
+                icon: 'success',
+                confirmButtonText: '🎲 ทอยลูกเต๋าเลย!',
+                confirmButtonColor: '#10b981',
+                background: '#f0fdf4',
+                showConfirmButton: !isAiTurn,
+                timer: isAiTurn ? 1500 : undefined,
+                timerProgressBar: isAiTurn
+            }).then((result) => {
+                if (result.isConfirmed || isAiTurn) rollDice();
+            });
+        } else {
+            playSFX('wrong');
+            Swal.fire({
+                title: 'ตอบผิด! 😢',
+                text: isAiTurn ? `${currentPlayer.name} ตอบผิด! เสียเทิร์น...` : 'เสียใจด้วย เสียเทิร์นนี้ไปนะ',
+                icon: 'error',
+                confirmButtonText: 'จบเทิร์น',
+                confirmButtonColor: '#ef4444',
+                background: '#fef2f2',
+                showConfirmButton: !isAiTurn,
+                timer: isAiTurn ? 1500 : undefined,
+                timerProgressBar: isAiTurn
+            }).then(() => {
+                endTurn();
+            });
+        }
+    }
+
+    function rollDice() {
+        if (gameState.isRolling) return;
+        gameState.isRolling = true;
+        const diceBox = document.getElementById('dice-display');
+        diceBox.classList.remove('hidden');
+        diceBox.classList.add('dice-rolling');
+        const diceInterval = setInterval(() => playSFX('step'), 100);
+        let rolls = 0;
+        const interval = setInterval(() => {
+            diceBox.innerText = Math.floor(Math.random() * 6) + 1;
+            rolls++;
+            if (rolls > 10) {
+                clearInterval(interval);
+                clearInterval(diceInterval);
+                finalizeRoll();
+            }
+        }, 100);
+    }
+
+    function finalizeRoll() {
+        const diceBox = document.getElementById('dice-display');
+        diceBox.classList.remove('dice-rolling');
+        const roll = Math.floor(Math.random() * 6) + 1;
+        diceBox.innerText = roll;
+        gameState.isRolling = false;
+        movePlayer(roll);
+    }
+
+    function movePlayer(steps) {
+        const player = gameState.players[gameState.turn];
+        const targetPos = player.pos + steps;
+
+        if (targetPos > 100) {
+            document.getElementById('game-message').innerText = "เดินเกิน! ต้องได้แต้มพอดี";
+            document.getElementById('game-message').className = "text-center text-red-500 mt-2 font-bold";
+            setTimeout(endTurn, 1500);
+            return;
+        }
+
+        let currentStep = 0;
+        function stepAnimation() {
+            if (currentStep < steps) {
+                player.pos++; 
+                drawBoard();  
+                playSFX('step'); 
+                currentStep++;
+                setTimeout(stepAnimation, 700); 
+            } else {
+                onMovementComplete();
+            }
+        }
+        stepAnimation();
+    }
+
+    function onMovementComplete() {
+        const player = gameState.players[gameState.turn];
+        if (player.pos === 100) { handleWin(); return; }
+        setTimeout(() => checkSpecialTiles(player), 500);
+    }
+
+    function checkSpecialTiles(player) {
+        let moved = false;
+        let msg = "";
+        let newPos = player.pos;
+        let type = "";
+
+        for (let s of snakes) {
+            if (player.pos === s.start) {
+                newPos = s.end;
+                moved = true;
+                type = 'snake';
+                msg = "โอ๊ะ! เจองูฉกไหลลงมา 🐍";
+                break;
+            }
+        }
+        if (!moved) {
+            for (let l of ladders) {
+                if (player.pos === l.start) {
+                    newPos = l.end;
+                    moved = true;
+                    type = 'ladder';
+                    msg = "เย้! ได้ขึ้นบันได 🪜";
+                    break;
+                }
+            }
+        }
+
+        if (moved) {
+            document.getElementById('game-message').innerText = msg;
+            document.getElementById('game-message').className = "text-center text-indigo-600 mt-2 font-bold";
+            playSFX(type);
+            setTimeout(() => {
+                player.pos = newPos;
+                drawBoard();
+                setTimeout(endTurn, 1000);
+            }, 800);
+        } else {
+            endTurn();
+        }
+    }
+
+    function endTurn() {
+        gameState.turn = (gameState.turn + 1) % 2;
+        document.getElementById('dice-display').classList.add('hidden');
+        document.getElementById('game-message').className = "text-center text-gray-600 mt-2 font-medium";
+        updateUI();
+        if (gameState.mode === 'ai' && gameState.turn === 1) setTimeout(runAITurn, 1500);
+    }
+
+    function runAITurn() {
+        startTurn(); 
+        setTimeout(() => {
+            const isSmart = Math.random() < 0.8;
+            const correctAns = gameState.currentQuestion.a;
+            const aiAns = isSmart ? correctAns : !correctAns;
+            answerQuestion(aiAns);
+        }, 1500);
+    }
+
+    function handleWin() {
+        gameState.gameOver = true;
+        playSFX('win');
+        const winnerName = gameState.players[gameState.turn].name;
+        document.getElementById('winner-text').innerText = winnerName + " เป็นฝ่ายชนะ!";
+        document.getElementById('win-modal').classList.remove('hidden');
+        document.getElementById('win-modal').classList.add('flex');
+    }
+
+    // Init
+    window.onload = () => { drawBoard(); };
+</script>
+</body>
+</html>
